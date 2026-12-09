@@ -1,22 +1,29 @@
-# AI Recipe Generator
+# ChefMate — AI Recipe Generator
 
-AI Recipe Generator is a full-stack recipe app that turns food photos and ingredient lists into recipe ideas. Upload an image, let the backend analyze the ingredients, generate a recipe, and save favorites for later.
+<p align="center">
+  <img src="client/public/chefmate-logo.webp" alt="ChefMate Logo" width="180" />
+</p>
+
+ChefMate is a full-stack AI recipe studio that turns food photos and pantry ingredient lists into step-by-step recipes. Upload, drag-and-drop, or paste an image—or build your basket manually—detect ingredients with AI vision, customize dietary preferences, cook with interactive tools, and save favorites to your personal cookbook.
 
 ## Features
 
-- Upload a food or ingredient photo
-- Detect ingredients with AI
-- Add or remove ingredients manually
-- Choose dietary preferences
-- Generate full recipes with ingredients, instructions, nutrition, and serving ideas
-- Get multiple recipe suggestions
-- Save, search, filter, view, and delete saved recipes
+- **AI Vision Ingredient Detection**: Upload, drag-and-drop, or paste (`Ctrl+V`) food/fridge photos (auto-normalizes JPG, PNG, WebP, AVIF, JFIF, GIF, and BMP in the browser) with an animated AI scan overlay.
+- **Interactive Pantry Builder**: Add comma-separated ingredients, toggle quick-add pantry staples, or edit/clear detected items.
+- **Dietary Customization**: Filter recipe generation for Vegan, Vegetarian, Keto, Gluten-Free, Dairy-Free, Low Carb, High Protein, or Paleo.
+- **Full Recipe Generation & Ideas**: Generate a complete recipe with nutrition & serving suggestions, or brainstorm 3 recipe ideas first.
+- **Interactive Cooking Mode**:
+  - Servings scaler (`-` / `+`) that scales numeric/fractional ingredient quantities
+  - Checkable ingredients list with one-click shopping list copy
+  - Step-by-step completion tracker with live progress bar
+  - Built-in kitchen countdown timer (`5m`, `10m`, `15m`, `+1m`) and print-friendly layout
+- **Saved Cookbook**: Save, search, filter by diet or difficulty, view details, and delete recipes with in-app toast notifications.
 
 ## Tech Stack
 
-- Frontend: React, Vite, React Router, Axios
-- Backend: Node.js, Express, MongoDB, Mongoose, Multer
-- AI: Groq SDK
+- **Frontend**: React 19, Vite, React Router, Axios
+- **Backend**: Node.js, Express 5, MongoDB, Mongoose, Multer
+- **AI**: Groq SDK (`qwen/qwen3.8-27b` for vision analysis, `openai/gpt-oss-120b` for recipe generation)
 
 ## System Architecture
 
@@ -24,15 +31,15 @@ AI Recipe Generator is a full-stack recipe app that turns food photos and ingred
 User
   |
   v
-React + Vite Client
+React + Vite Client (ChefMate UI)
   |
   |  HTTP requests through /api proxy
   v
 Express Server
   |
-  +-- Multer handles image uploads
+  +-- Multer handles image uploads (in-memory buffer)
   |
-  +-- Groq SDK generates ingredient analysis and recipes
+  +-- Groq SDK runs vision analysis & recipe generation
   |
   +-- Mongoose reads and writes saved recipes
   v
@@ -41,21 +48,21 @@ MongoDB
 
 ### Application Flow
 
-1. The user uploads a food image or manages ingredients in the React client.
-2. The client sends requests to the Express API through the Vite `/api` proxy.
-3. Image uploads are processed by Multer before reaching the recipe controller.
-4. The recipe controller calls the Groq API to analyze ingredients or generate recipe content.
-5. Generated recipes are returned to the client for display.
-6. When a user saves a recipe, the server stores it in MongoDB through Mongoose.
-7. Saved recipes can be fetched, filtered, opened by ID, or deleted from the client.
+1. The user uploads/pastes a food image or builds an ingredient list manually in the React client.
+2. Non-standard or oversized images are normalized to JPEG in the browser before hitting `/api/recipes/analyze`.
+3. Image uploads are validated by Multer before reaching the recipe controller.
+4. The recipe controller calls the Groq API (`qwen/qwen3.8-27b` for vision, `openai/gpt-oss-120b` for text) to extract ingredients or generate recipes.
+5. Generated recipes open in the interactive cooking view with scaling, checklists, step progress, and a kitchen timer.
+6. Saved recipes are persisted in MongoDB through Mongoose and can be searched, filtered, opened by ID, or deleted.
 
 ### Main Responsibilities
 
-- `client/src/pages` contains route-level screens such as Home, Recipe Result, Saved Recipes, and Recipe Detail.
-- `client/src/components` contains reusable UI pieces such as the uploader, filters, loader, recipe cards, and recipe display.
-- `client/src/context/RecipeContext.jsx` centralizes recipe state and API calls for the frontend.
+- `client/src/pages` contains route-level screens: Home, Recipe Result, Saved Recipes, and Recipe Detail.
+- `client/src/components` contains reusable UI components: `Navbar`, `ImageUploader`, `IngredientList`, `DietaryFilter`, `SuggestionsList`, `RecipeCard`, `RecipeDisplay`, and `Loader`.
+- `client/src/context/RecipeContext.jsx` centralizes recipe state, API calls, and toast notifications.
 - `server/routes/recipeRoutes.js` defines API endpoints.
-- `server/controllers/recipeController.js` handles recipe generation, image analysis, saving, fetching, and deleting recipes.
+- `server/controllers/recipeController.js` handles image analysis, recipe generation, saving, fetching, and deleting recipes.
+- `server/middleware/upload.js` configures Multer memory storage and image file filtering.
 - `server/models/Recipe.js` defines the saved recipe schema.
 - `server/config/db.js` connects the backend to MongoDB.
 - `server/config/gemini.js` configures the Groq SDK client.
@@ -64,7 +71,7 @@ MongoDB
 
 ```text
 ai-recipe-generator/
-  client/   React + Vite frontend
+  client/   React + Vite frontend (ChefMate)
   server/   Express API and MongoDB models
 ```
 
@@ -88,6 +95,9 @@ Create `server/.env`:
 PORT=5000
 MONGODB_URI=your_mongodb_connection_string
 GROQ_API_KEY=your_groq_api_key
+# Optional model overrides:
+# GROQ_VISION_MODEL=qwen/qwen3.8-27b
+# GROQ_TEXT_MODEL=openai/gpt-oss-120b
 ```
 
 ### 3. Run the backend

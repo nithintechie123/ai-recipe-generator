@@ -1,6 +1,27 @@
 const { groq } = require("../config/gemini");
 const Recipe = require("../models/Recipe");
 
+const GROQ_VISION_MODEL = process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b";
+const GROQ_TEXT_MODEL = process.env.GROQ_TEXT_MODEL || "openai/gpt-oss-120b";
+
+function extractErrorMessage(error, fallback) {
+  if (error?.error?.error?.message) {
+    return `${fallback}: ${error.error.error.message}`;
+  }
+  const match = error?.message?.match(/\{[\s\S]*\}/);
+  if (match) {
+    try {
+      const parsed = JSON.parse(match[0]);
+      if (parsed?.error?.message) {
+        return `${fallback}: ${parsed.error.message}`;
+      }
+    } catch {
+      // Ignore malformed JSON in error message
+    }
+  }
+  return error?.message ? `${fallback}: ${error.message}` : fallback;
+}
+
 // ── POST /api/recipes/analyze ────────────────────────────────
 const analyzeImage = async (req, res) => {
   try {
@@ -8,13 +29,18 @@ const analyzeImage = async (req, res) => {
       return res.status(400).json({ error: "No image file uploaded" });
     }
 
-    // STEP A: Convert buffer to Base64 with MIME type
+    // STEP A: Convert buffer to Base64 with normalized MIME type
     const base64Image = req.file.buffer.toString("base64");
-    const mimeType = req.file.mimetype;
+    const mimeAliases = {
+      "image/jpg": "image/jpeg",
+      "image/pjpeg": "image/jpeg",
+      "image/x-png": "image/png",
+    };
+    const mimeType = mimeAliases[req.file.mimetype] || req.file.mimetype;
 
-    // STEP B: Call Groq Vision (LLaMA 4 Scout)
+    // STEP B: Call Groq Vision (Qwen 3.8 27B)
     const response = await groq.chat.completions.create({
-      model: "meta-llama/llama-4-scout-17b-16e-instruct",
+      model: GROQ_VISION_MODEL,
       messages: [
         {
           role: "user",
@@ -32,10 +58,11 @@ const analyzeImage = async (req, res) => {
           ],
         },
       ],
-      max_tokens: 500,
+      reasoning_effort: "none",
+      max_completion_tokens: 500,
     });
 
-    const text = response.choices[0].message.content;
+    const text = response.choices[0]?.message?.content || "";
 
     // STEP C: Parse JSON array from the response
     const jsonMatch = text.match(/\[[\s\S]*?\]/);
@@ -57,7 +84,9 @@ const analyzeImage = async (req, res) => {
     res.json({ ingredients, rawResponse: text });
   } catch (error) {
     console.error("Image analysis error:", error);
-    res.status(500).json({ error: "Failed to analyze image" });
+    res
+      .status(error?.status || 500)
+      .json({ error: extractErrorMessage(error, "Failed to analyze image") });
   }
 };
 
@@ -99,14 +128,15 @@ Generate a detailed recipe in the following JSON format (return ONLY valid JSON,
   "servingSuggestions": ["suggestion 1", "suggestion 2"]
 }`;
 
-    // STEP C: Call Groq Text (LLaMA 3.3 70B)
+    // STEP C: Call Groq Text
     const response = await groq.chat.completions.create({
-      model: "llama-3.3-70b-versatile",
+      model: GROQ_TEXT_MODEL,
       messages: [{ role: "user", content: prompt }],
-      max_tokens: 1500,
+      reasoning_effort: "low",
+      max_completion_tokens: 2048,
     });
 
-    const text = response.choices[0].message.content;
+    const text = response.choices[0]?.message?.content || "";
 
     // STEP D: Extract JSON object from response
     const jsonMatch = text.match(/\{[\s\S]*\}/);
@@ -122,7 +152,9 @@ Generate a detailed recipe in the following JSON format (return ONLY valid JSON,
     res.json({ recipe });
   } catch (error) {
     console.error("Recipe generation error:", error);
-    res.status(500).json({ error: "Failed to generate recipe" });
+    res
+      .status(error?.status || 500)
+      .json({ error: extractErrorMessage(error, "Failed to generate recipe") });
   }
 };
 
@@ -154,12 +186,13 @@ Suggest 3 different recipes that can be made. Return ONLY valid JSON array (no m
 ]`;
 
     const response = await groq.chat.completions.create({
-      model: "llama-3.3-70b-versatile",
+      model: GROQ_TEXT_MODEL,
       messages: [{ role: "user", content: prompt }],
-      max_tokens: 800,
+      reasoning_effort: "low",
+      max_completion_tokens: 1024,
     });
 
-    const text = response.choices[0].message.content;
+    const text = response.choices[0]?.message?.content || "";
 
     const jsonMatch = text.match(/\[[\s\S]*\]/);
     if (!jsonMatch) {
@@ -170,7 +203,9 @@ Suggest 3 different recipes that can be made. Return ONLY valid JSON array (no m
     res.json({ suggestions });
   } catch (error) {
     console.error("Multiple recipe error:", error);
-    res.status(500).json({ error: "Failed to generate suggestions" });
+    res
+      .status(error?.status || 500)
+      .json({ error: extractErrorMessage(error, "Failed to generate suggestions") });
   }
 };
 

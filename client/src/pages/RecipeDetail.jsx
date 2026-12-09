@@ -26,13 +26,13 @@ function RecipeDetail() {
     fetchRecipe();
   }, [id]);
 
-  if (loading) return<Loader message="Loading recipe..." />;
+  if (loading) return <Loader message="Loading recipe..." />;
 
   if (error) {
     return (
       <div className="error-page">
         <h2>{error}</h2>
-        <button className="primary-btn" onClick={() => navigate("/saved")}>
+        <button type="button" className="primary-btn" onClick={() => navigate("/saved")}>
           Back to Saved Recipes
         </button>
       </div>
@@ -41,8 +41,10 @@ function RecipeDetail() {
 
   return (
     <div className="recipe-detail-page">
-      <button className="back-btn" onClick={() => navigate("/saved")}>&larr; Back to Saved Recipes</button>
-      <RecipeDisplay recipe={recipe} />
+      <button type="button" className="back-btn print-hide" onClick={() => navigate("/saved")}>
+        &larr; Back to Saved Recipes
+      </button>
+      <RecipeDisplay key={recipe._id || recipe.title} recipe={recipe} isSaved={true} />
     </div>
   );
 }

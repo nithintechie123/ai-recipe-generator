@@ -1,31 +1,55 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useRecipe } from "../context/RecipeContext";
 
-function RecipeCard({ recipe, isSaved = false }) {
+function RecipeCard({ recipe, isSaved = false, showOpenHint = false }) {
   const navigate = useNavigate();
   const { saveRecipe, deleteSavedRecipe } = useRecipe();
+  const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(Boolean(recipe._id));
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  const handleSave = async () => {
+  const handleSave = async (e) => {
+    e.stopPropagation();
+    if (saving || justSaved) return;
+    setSaving(true);
     try {
       await saveRecipe(recipe);
-      alert("Recipe saved successfully!");
+      setJustSaved(true);
     } catch {
-      alert("Failed to save recipe");
+      /* toast is handled in context */
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDelete = async () => {
-    if (window.confirm("Delete this recipe?")) {
+  const handleDelete = async (e) => {
+    e.stopPropagation();
+    if (deleting) return;
+    setDeleting(true);
+    try {
       await deleteSavedRecipe(recipe._id);
+      if (!showOpenHint) {
+        navigate("/saved");
+      }
+    } finally {
+      setDeleting(false);
+      setConfirmDelete(false);
     }
   };
 
   const handleView = () => {
-    if (isSaved) navigate(`/saved/${recipe._id}`);
+    if (isSaved && showOpenHint && recipe._id) {
+      navigate(`/saved/${recipe._id}`);
+    }
   };
 
   return (
-    <div className="recipe-card" onClick={handleView}>
+    <div
+      className={`recipe-card${isSaved && showOpenHint ? " clickable" : ""}`}
+      onClick={handleView}
+    >
       <div className="recipe-card-header">
         <h3>{recipe.title}</h3>
         {recipe.difficulty && (
@@ -36,9 +60,12 @@ function RecipeCard({ recipe, isSaved = false }) {
       </div>
 
       <div className="recipe-card-meta">
-        {recipe.prepTime &&<span>Prep: {recipe.prepTime}</span>}
-        {recipe.cookTime &&<span>Cook: {recipe.cookTime}</span>}
-        {recipe.servings &&<span>Servings: {recipe.servings}</span>}
+        {recipe.prepTime && <span>Prep: {recipe.prepTime}</span>}
+        {recipe.cookTime && <span>Cook: {recipe.cookTime}</span>}
+        {recipe.servings && <span>Servings: {recipe.servings}</span>}
+        {showOpenHint && recipe.ingredients?.length > 0 && (
+          <span>{recipe.ingredients.length} ingredients</span>
+        )}
       </div>
 
       {recipe.dietaryTags && recipe.dietaryTags.length > 0 && (
@@ -51,16 +78,51 @@ function RecipeCard({ recipe, isSaved = false }) {
 
       <div className="recipe-card-actions">
         {isSaved ? (
-          <button
-            className="delete-btn"
-            onClick={(e) => { e.stopPropagation(); handleDelete(); }}
-          >
-            Delete
-          </button>
+          <div className="delete-action-group" onClick={(e) => e.stopPropagation()}>
+            {confirmDelete ? (
+              <>
+                <button
+                  type="button"
+                  className="delete-btn confirm"
+                  onClick={handleDelete}
+                  disabled={deleting}
+                >
+                  {deleting ? "Deleting..." : "Confirm Delete"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary-btn compact"
+                  onClick={() => setConfirmDelete(false)}
+                  disabled={deleting}
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="delete-btn"
+                onClick={() => setConfirmDelete(true)}
+              >
+                Delete
+              </button>
+            )}
+          </div>
         ) : (
-          <button className="save-btn" onClick={handleSave}>
-            Save Recipe
+          <button
+            type="button"
+            className={`save-btn${justSaved ? " saved" : ""}`}
+            onClick={handleSave}
+            disabled={saving || justSaved}
+          >
+            {saving ? "Saving..." : justSaved ? "✓ Saved" : "Save Recipe"}
           </button>
+        )}
+
+        {isSaved && showOpenHint && (
+          <span className="card-cta-link">
+            Open recipe <span aria-hidden="true">&rarr;</span>
+          </span>
         )}
       </div>
     </div>

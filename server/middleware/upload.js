@@ -5,16 +5,17 @@ const path = require("path");
 const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
-  const allowedTypes = /jpeg|jpg|png|webp|gif/;
-  const extname = allowedTypes.test(
-    path.extname(file.originalname).toLowerCase()
-  );
-  const mimetype = allowedTypes.test(file.mimetype);
+  const allowedExts = /^\.(jpe?g|jfif|png|webp|gif)$/i;
+  const allowedMimes = /^image\/(jpe?g|pjpeg|png|x-png|webp|gif)$/i;
+  const ext = path.extname(file.originalname || "");
 
-  if (extname && mimetype) {
+  const hasValidMime = allowedMimes.test(file.mimetype || "");
+  const hasValidExt = !ext || allowedExts.test(ext);
+
+  if (hasValidMime && hasValidExt) {
     cb(null, true);
   } else {
-    cb(new Error("Only image files (jpeg, jpg, png, webp, gif) are allowed!"));
+    cb(new Error("Only image files (jpeg, jpg, jfif, png, webp, gif) are allowed!"));
   }
 };
 

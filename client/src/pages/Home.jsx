@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useRecipe } from "../context/RecipeContext";
+import chefMateLogo from "../assets/ChefMate.webp";
 import ImageUploader from "../components/ImageUploader";
 import IngredientList from "../components/IngredientList";
 import DietaryFilter from "../components/DietaryFilter";
@@ -9,10 +10,13 @@ import Loader from "../components/Loader";
 function Home() {
   const navigate = useNavigate();
   const {
-    ingredients, loading, error, setError,
+    ingredients, loading, loadingAction, error, setError,
     generateRecipe, getRecipeSuggestions, suggestions,
-    setRecipe, dietaryPreference,
+    setRecipe, dietaryPreference, clearRecipe,
   } = useRecipe();
+
+  const hasIngredients = ingredients.length > 0;
+  const activeStep = !hasIngredients ? 1 : suggestions.length > 0 ? 3 : 2;
 
   const handleGenerateRecipe = async () => {
     try {
@@ -41,39 +45,106 @@ function Home() {
   return (
     <div className="home-page">
       <section className="hero-section">
-        <h1>What's in Your Fridge?</h1>
-        <p>Upload a photo of your ingredients and let AI create delicious recipes for you</p>
+        <div className="hero-brand-row">
+          <div className="hero-logo-frame">
+            <img src={chefMateLogo} alt="ChefMate AI Recipe Generator" className="hero-logo-img" />
+          </div>
+          <div className="hero-badge">ChefMate · AI Vision &amp; Culinary Studio</div>
+        </div>
+        <h1>What&apos;s in Your Fridge?</h1>
+        <p>
+          Snap or paste a photo of your ingredients—or build a basket below—and turn what you have into step-by-step recipes in seconds.
+        </p>
+
+        <div className="workflow-steps" aria-label="Recipe creation progress">
+          <div className={`workflow-step${activeStep >= 1 ? " active" : ""}${hasIngredients ? " done" : ""}`}>
+            <span className="step-dot">{hasIngredients ? "✓" : "1"}</span>
+            <span>Add Photo or Ingredients</span>
+          </div>
+          <div className={`workflow-step${activeStep >= 2 ? " active" : ""}`}>
+            <span className="step-dot">2</span>
+            <span>Customize Diet</span>
+          </div>
+          <div className={`workflow-step${activeStep >= 3 ? " active" : ""}`}>
+            <span className="step-dot">3</span>
+            <span>Cook &amp; Save</span>
+          </div>
+        </div>
       </section>
 
       <section className="upload-section">
         <ImageUploader />
       </section>
 
-      {ingredients.length > 0 && (
+      <section className="ingredients-section">
+        <IngredientList />
+      </section>
+
+      {hasIngredients && (
         <>
-          <section className="ingredients-section"><IngredientList /></section>
-          <section className="filter-section"><DietaryFilter /></section>
+          <section className="filter-section">
+            <DietaryFilter />
+          </section>
+
           <section className="action-section">
-            <button className="primary-btn" onClick={handleGenerateRecipe} disabled={loading}>
-              {loading ? "Generating..." : "Generate Recipe"}
-            </button>
-            <button className="secondary-btn" onClick={handleGetSuggestions} disabled={loading}>
-              {loading ? "Loading..." : "Get Suggestions"}
-            </button>
+            <div className="action-summary">
+              <strong>{ingredients.length}</strong> ingredient{ingredients.length === 1 ? "" : "s"} ready
+              {dietaryPreference ? ` · ${dietaryPreference}` : ""}
+            </div>
+            <div className="action-buttons">
+              {(suggestions.length > 0 || error) && (
+                <button
+                  type="button"
+                  className="text-action-btn"
+                  onClick={clearRecipe}
+                  disabled={loading}
+                >
+                  Clear ideas
+                </button>
+              )}
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={handleGetSuggestions}
+                disabled={loading}
+              >
+                {loading && loadingAction === "suggestions" ? "Brainstorming..." : "Get 3 Recipe Ideas"}
+              </button>
+              <button
+                type="button"
+                className="primary-btn"
+                onClick={handleGenerateRecipe}
+                disabled={loading}
+              >
+                {loading && loadingAction === "generate" ? "Generating Recipe..." : "Generate Full Recipe"}
+              </button>
+            </div>
           </section>
         </>
       )}
 
-      {loading &&<Loader message="AI is cooking up something great..." />}
+      {loading && loadingAction !== "analyze" && (
+        <Loader
+          message={
+            loadingAction === "suggestions"
+              ? "Brainstorming recipe ideas from your ingredients..."
+              : "AI chef is crafting your recipe..."
+          }
+        />
+      )}
 
       {error && (
-        <div className="error-message">
+        <div className="error-message" role="alert">
           <p>{error}</p>
-          <button onClick={() => setError(null)}>Dismiss</button>
+          <button type="button" onClick={() => setError(null)}>Dismiss</button>
         </div>
       )}
 
-      <SuggestionsList suggestions={suggestions} onSelect={handleSelectSuggestion} />
+      <SuggestionsList
+        suggestions={suggestions}
+        onSelect={handleSelectSuggestion}
+        loading={loading}
+      />
     </div>
   );
 }

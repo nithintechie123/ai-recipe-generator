@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useRecipe } from "../context/RecipeContext";
+import { DIETARY_TAGS, DIFFICULTY_LEVELS } from "../constants/recipeOptions";
 import RecipeCard from "../components/RecipeCard";
 import Loader from "../components/Loader";
 
@@ -68,13 +69,15 @@ function SavedRecipes() {
         </div>
         <select value={filterDiet} onChange={(e) => setFilterDiet(e.target.value)} className="filter-select">
           <option value="">All Diets</option>
-          {["vegan","vegetarian","keto","gluten-free","dairy-free","low-carb","high-protein","paleo"].map((d) => (
-            <option key={d} value={d}>{d.charAt(0).toUpperCase() + d.slice(1)}</option>
+          {DIETARY_TAGS.map((diet) => (
+            <option key={diet.value} value={diet.value}>{diet.label}</option>
           ))}
         </select>
         <select value={filterDifficulty} onChange={(e) => setFilterDifficulty(e.target.value)} className="filter-select">
           <option value="">All Difficulties</option>
-          {["Easy","Medium","Hard"].map((d) => <option key={d}>{d}</option>)}
+          {DIFFICULTY_LEVELS.map((level) => (
+            <option key={level} value={level}>{level}</option>
+          ))}
         </select>
         {hasActiveFilters && (
           <button type="button" className="secondary-btn compact" onClick={resetFilters}>

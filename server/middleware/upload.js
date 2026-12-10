@@ -1,28 +1,29 @@
 const multer = require("multer");
 const path = require("path");
 
-// Store the file in memory (as a Buffer), not on disk
-const storage = multer.memoryStorage();
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = /^\.(jpe?g|jfif|png|webp|gif)$/i;
+const ALLOWED_MIME_TYPES = /^image\/(jpe?g|pjpeg|png|x-png|webp|gif)$/i;
 
+/**
+ * Validates that an uploaded file is a supported raster image before buffering it in memory.
+ */
 const fileFilter = (req, file, cb) => {
-  const allowedExts = /^\.(jpe?g|jfif|png|webp|gif)$/i;
-  const allowedMimes = /^image\/(jpe?g|pjpeg|png|x-png|webp|gif)$/i;
   const ext = path.extname(file.originalname || "");
-
-  const hasValidMime = allowedMimes.test(file.mimetype || "");
-  const hasValidExt = !ext || allowedExts.test(ext);
+  const hasValidMime = ALLOWED_MIME_TYPES.test(file.mimetype || "");
+  // Allow extensionless blobs (e.g. canvas conversions) when the MIME type is valid
+  const hasValidExt = !ext || ALLOWED_EXTENSIONS.test(ext);
 
   if (hasValidMime && hasValidExt) {
-    cb(null, true);
-  } else {
-    cb(new Error("Only image files (jpeg, jpg, jfif, png, webp, gif) are allowed!"));
+    return cb(null, true);
   }
+  return cb(new Error("Only image files (jpeg, jpg, jfif, png, webp, gif) are allowed!"));
 };
 
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   fileFilter,
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+  limits: { fileSize: MAX_FILE_SIZE_BYTES },
 });
 
 module.exports = upload;

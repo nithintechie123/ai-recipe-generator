@@ -1,77 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useRecipe } from "../context/RecipeContext";
-
-const SUPPORTED_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-]);
-const SUPPORTED_EXTENSIONS = /\.(jpe?g|png|webp|gif)$/i;
-const IMAGE_EXTENSIONS = /\.(jpe?g|jfif|png|webp|gif|avif|bmp|heic|heif|svg)$/i;
-const MAX_DIMENSION = 1600;
-
-/**
- * Converts non-standard or oversized image files into a clean JPEG File
- * so the backend and Groq Vision API process them reliably and quickly.
- */
-function normalizeImageFile(file) {
-  const needsFormatConversion =
-    !SUPPORTED_MIME_TYPES.has(file.type) || !SUPPORTED_EXTENSIONS.test(file.name);
-
-  if (!needsFormatConversion && file.size <= 3 * 1024 * 1024) {
-    return Promise.resolve(file);
-  }
-
-  return new Promise((resolve, reject) => {
-    const objectUrl = URL.createObjectURL(file);
-    const img = new Image();
-
-    img.onload = () => {
-      try {
-        const rawW = img.naturalWidth || img.width;
-        const rawH = img.naturalHeight || img.height;
-        const scale = Math.min(1, MAX_DIMENSION / Math.max(rawW, rawH, 1));
-        const targetW = Math.max(32, Math.round(rawW * scale));
-        const targetH = Math.max(32, Math.round(rawH * scale));
-
-        const canvas = document.createElement("canvas");
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, targetW, targetH);
-
-        canvas.toBlob(
-          (blob) => {
-            URL.revokeObjectURL(objectUrl);
-            if (!blob) {
-              reject(new Error("Could not convert image to JPEG."));
-              return;
-            }
-            const baseName = file.name.replace(/\.[^/.]+$/, "") || "upload";
-            resolve(new File([blob], `${baseName}.jpg`, { type: "image/jpeg" }));
-          },
-          "image/jpeg",
-          0.9
-        );
-      } catch (err) {
-        URL.revokeObjectURL(objectUrl);
-        reject(err);
-      }
-    };
-
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      reject(
-        new Error(
-          "Unsupported or unreadable image format. Please use JPG, PNG, WebP, or GIF."
-        )
-      );
-    };
-
-    img.src = objectUrl;
-  });
-}
+import { isImageFile, normalizeImageFile } from "../utils/imageFile";
 
 function ImageUploader() {
   const [preview, setPreview] = useState(null);
@@ -84,9 +13,7 @@ function ImageUploader() {
   const handleFile = useCallback(
     async (file) => {
       if (!file) return;
-      const isImage =
-        file.type.startsWith("image/") || IMAGE_EXTENSIONS.test(file.name);
-      if (!isImage) {
+      if (!isImageFile(file)) {
         setError("Please upload an image file (JPG, PNG, WebP, or GIF).");
         return;
       }
@@ -135,26 +62,19 @@ function ImageUploader() {
     handleFile(e.dataTransfer.files[0]);
   };
 
-  const handleDragOver = (e) => {
-    e.preventDefault();
-    setDragActive(true);
-  };
-
-  const handleDragLeave = () => setDragActive(false);
-
   const handleInputChange = (e) => {
     handleFile(e.target.files[0]);
     e.target.value = "";
   };
 
-  const handleClick = () => {
+  const openFilePicker = () => {
     if (!isAnalyzing) fileInputRef.current?.click();
   };
 
   const handleKeyDown = (e) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      handleClick();
+      openFilePicker();
     }
   };
 
@@ -186,9 +106,9 @@ function ImageUploader() {
         aria-label="Upload food photo"
         className={`drop-zone${dragActive ? " drag-active" : ""}${preview ? " has-preview" : ""}${isAnalyzing ? " is-analyzing" : ""}`}
         onDrop={handleDrop}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onClick={handleClick}
+        onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+        onDragLeave={() => setDragActive(false)}
+        onClick={openFilePicker}
         onKeyDown={handleKeyDown}
       >
         {preview ? (
@@ -201,10 +121,7 @@ function ImageUploader() {
                   <button
                     type="button"
                     className="ghost-pill-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleClick();
-                    }}
+                    onClick={(e) => { e.stopPropagation(); openFilePicker(); }}
                   >
                     Change photo
                   </button>

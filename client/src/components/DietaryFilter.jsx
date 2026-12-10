@@ -1,16 +1,5 @@
 import { useRecipe } from "../context/RecipeContext";
-
-const DIETARY_OPTIONS = [
-  { value: "",             label: "No Preference", icon: "✨" },
-  { value: "vegan",        label: "Vegan",         icon: "🌱" },
-  { value: "vegetarian",   label: "Vegetarian",    icon: "🥗" },
-  { value: "keto",         label: "Keto",          icon: "🥑" },
-  { value: "gluten-free",  label: "Gluten-Free",   icon: "🌾" },
-  { value: "dairy-free",   label: "Dairy-Free",    icon: "🥥" },
-  { value: "low-carb",     label: "Low Carb",      icon: "⚡" },
-  { value: "high-protein", label: "High Protein",  icon: "💪" },
-  { value: "paleo",        label: "Paleo",         icon: "🔥" },
-];
+import { DIETARY_OPTIONS } from "../constants/recipeOptions";
 
 function DietaryFilter() {
   const { dietaryPreference, setDietaryPreference } = useRecipe();

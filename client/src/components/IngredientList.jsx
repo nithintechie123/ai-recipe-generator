@@ -1,25 +1,13 @@
 import { useState } from "react";
 import { useRecipe } from "../context/RecipeContext";
-
-const QUICK_PANTRY_ITEMS = [
-  "Eggs",
-  "Tomatoes",
-  "Garlic",
-  "Onion",
-  "Chicken breast",
-  "Rice",
-  "Pasta",
-  "Spinach",
-  "Cheese",
-  "Avocado",
-];
+import { QUICK_PANTRY_ITEMS } from "../constants/recipeOptions";
 
 function IngredientList() {
   const { ingredients, setIngredients } = useRecipe();
   const [newIngredient, setNewIngredient] = useState("");
 
-  const addIngredientsFromInput = (rawText) => {
-    const items = rawText
+  const addIngredient = () => {
+    const items = newIngredient
       .split(",")
       .map((item) => item.trim())
       .filter(Boolean);
@@ -37,21 +25,15 @@ function IngredientList() {
       }
       return next;
     });
-  };
-
-  const addIngredient = () => {
-    addIngredientsFromInput(newIngredient);
     setNewIngredient("");
   };
 
   const toggleQuickItem = (item) => {
     const lower = item.toLowerCase();
     const exists = ingredients.some((i) => i.toLowerCase() === lower);
-    if (exists) {
-      setIngredients((prev) => prev.filter((i) => i.toLowerCase() !== lower));
-    } else {
-      setIngredients((prev) => [...prev, item]);
-    }
+    setIngredients((prev) =>
+      exists ? prev.filter((i) => i.toLowerCase() !== lower) : [...prev, item]
+    );
   };
 
   const removeIngredient = (index) => {
@@ -71,7 +53,9 @@ function IngredientList() {
         <div>
           <span className="eyebrow-tag">Pantry &amp; Basket</span>
           <h3>
-            {ingredients.length > 0 ? "Detected & Selected Ingredients" : "Or Add Ingredients Manually"}
+            {ingredients.length > 0
+              ? "Detected & Selected Ingredients"
+              : "Or Add Ingredients Manually"}
           </h3>
         </div>
         <div className="header-actions-inline">

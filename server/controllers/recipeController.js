@@ -1,269 +1,163 @@
-const { groq } = require("../config/gemini");
+const mongoose = require("mongoose");
 const Recipe = require("../models/Recipe");
+const {
+  extractErrorMessage,
+  detectIngredientsFromImage,
+  generateStructuredJson,
+  buildRecipePrompt,
+  buildSuggestionsPrompt,
+} = require("../utils/recipeAI");
 
-const GROQ_VISION_MODEL = process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b";
-const GROQ_TEXT_MODEL = process.env.GROQ_TEXT_MODEL || "openai/gpt-oss-120b";
-
-function extractErrorMessage(error, fallback) {
-  if (error?.error?.error?.message) {
-    return `${fallback}: ${error.error.error.message}`;
-  }
-  const match = error?.message?.match(/\{[\s\S]*\}/);
-  if (match) {
-    try {
-      const parsed = JSON.parse(match[0]);
-      if (parsed?.error?.message) {
-        return `${fallback}: ${parsed.error.message}`;
-      }
-    } catch {
-      // Ignore malformed JSON in error message
-    }
-  }
-  return error?.message ? `${fallback}: ${error.message}` : fallback;
-}
-
-// ── POST /api/recipes/analyze ────────────────────────────────
+/**
+ * POST /api/recipes/analyze
+ * Detects visible ingredients or dish components from an uploaded image.
+ */
 const analyzeImage = async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: "No image file uploaded" });
+  }
+
   try {
-    if (!req.file) {
-      return res.status(400).json({ error: "No image file uploaded" });
-    }
-
-    // STEP A: Convert buffer to Base64 with normalized MIME type
-    const base64Image = req.file.buffer.toString("base64");
-    const mimeAliases = {
-      "image/jpg": "image/jpeg",
-      "image/pjpeg": "image/jpeg",
-      "image/x-png": "image/png",
-    };
-    const mimeType = mimeAliases[req.file.mimetype] || req.file.mimetype;
-
-    // STEP B: Call Groq Vision (Qwen 3.8 27B)
-    const response = await groq.chat.completions.create({
-      model: GROQ_VISION_MODEL,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "image_url",
-              image_url: {
-                url: `data:${mimeType};base64,${base64Image}`,
-              },
-            },
-            {
-              type: "text",
-              text: 'Analyze this food image carefully. Identify all visible ingredients, food items, or dishes. Return ONLY a JSON array of ingredient names. Example: ["tomato", "onion", "chicken", "rice"]. If this is a prepared dish, identify the dish name and its likely ingredients.',
-            },
-          ],
-        },
-      ],
-      reasoning_effort: "none",
-      max_completion_tokens: 500,
-    });
-
-    const text = response.choices[0]?.message?.content || "";
-
-    // STEP C: Parse JSON array from the response
-    const jsonMatch = text.match(/\[[\s\S]*?\]/);
-    let ingredients = [];
-
-    if (jsonMatch) {
-      try {
-        ingredients = JSON.parse(jsonMatch[0]);
-      } catch {
-        // Fallback: split comma-separated plain text if JSON is malformed
-        ingredients = text
-          .replace(/[\[\]"]/g, "")
-          .split(",")
-          .map((i) => i.trim())
-          .filter(Boolean);
-      }
-    }
-
-    res.json({ ingredients, rawResponse: text });
+    const result = await detectIngredientsFromImage(req.file.buffer, req.file.mimetype);
+    return res.json(result);
   } catch (error) {
     console.error("Image analysis error:", error);
-    res
+    return res
       .status(error?.status || 500)
       .json({ error: extractErrorMessage(error, "Failed to analyze image") });
   }
 };
 
-// ── POST /api/recipes/generate ───────────────────────────────
+/**
+ * POST /api/recipes/generate
+ * Generates a full recipe from an ingredient list and optional dietary preference.
+ */
 const generateRecipe = async (req, res) => {
+  const { ingredients, dietaryPreference } = req.body;
+  if (!Array.isArray(ingredients) || ingredients.length === 0) {
+    return res.status(400).json({ error: "Ingredients are required" });
+  }
+
   try {
-    const { ingredients, dietaryPreference } = req.body;
-
-    if (!ingredients || ingredients.length === 0) {
-      return res.status(400).json({ error: "Ingredients are required" });
-    }
-
-    // STEP A: Build the dietary filter string
-    const dietFilter = dietaryPreference
-      ? `The recipe MUST be${dietaryPreference}-friendly.`
-      : "";
-
-    // STEP B: Construct the structured JSON prompt
-    const prompt = `You are a professional chef and nutritionist. Based on these ingredients:${ingredients.join(", ")}.
-${dietFilter}
-
-Generate a detailed recipe in the following JSON format (return ONLY valid JSON, no markdown):
-{
-  "title": "Recipe Name",
-  "ingredients": [{"name": "ingredient name", "quantity": "amount needed"}],
-  "instructions": [{"step": 1, "description": "Step description"}],
-  "nutrition": {
-    "calories": "approximate calories per serving",
-    "protein": "protein in grams",
-    "carbs": "carbs in grams",
-    "fat": "fat in grams",
-    "fiber": "fiber in grams"
-  },
-  "servings": "number of servings",
-  "prepTime": "preparation time",
-  "cookTime": "cooking time",
-  "difficulty": "Easy/Medium/Hard",
-  "dietaryTags": ["applicable tags from: vegan, vegetarian, keto, gluten-free, dairy-free, low-carb, high-protein, paleo"],
-  "servingSuggestions": ["suggestion 1", "suggestion 2"]
-}`;
-
-    // STEP C: Call Groq Text
-    const response = await groq.chat.completions.create({
-      model: GROQ_TEXT_MODEL,
-      messages: [{ role: "user", content: prompt }],
-      reasoning_effort: "low",
-      max_completion_tokens: 2048,
-    });
-
-    const text = response.choices[0]?.message?.content || "";
-
-    // STEP D: Extract JSON object from response
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
+    const prompt = buildRecipePrompt(ingredients, dietaryPreference);
+    const recipe = await generateStructuredJson(prompt, { maxTokens: 2048 });
+    if (!recipe) {
       return res.status(500).json({ error: "Failed to parse recipe" });
     }
 
-    const recipe = JSON.parse(jsonMatch[0]);
-
-    // STEP E: Attach the original detected ingredients
     recipe.detectedIngredients = ingredients;
-
-    res.json({ recipe });
+    return res.json({ recipe });
   } catch (error) {
     console.error("Recipe generation error:", error);
-    res
+    return res
       .status(error?.status || 500)
       .json({ error: extractErrorMessage(error, "Failed to generate recipe") });
   }
 };
 
-// ── POST /api/recipes/suggestions ───────────────────────────
+/**
+ * POST /api/recipes/suggestions
+ * Suggests 3 recipe concepts for the provided ingredients and dietary preference.
+ */
 const generateMultipleRecipes = async (req, res) => {
-  try {
-    const { ingredients, dietaryPreference } = req.body;
-
-    if (!ingredients || ingredients.length === 0) {
-      return res.status(400).json({ error: "Ingredients are required" });
-    }
-
-    const dietFilter = dietaryPreference
-      ? `All recipes MUST be${dietaryPreference}-friendly.`
-      : "";
-
-    const prompt = `You are a professional chef. Based on these ingredients:${ingredients.join(", ")}.
-${dietFilter}
-
-Suggest 3 different recipes that can be made. Return ONLY valid JSON array (no markdown):
-[
-  {
-    "title": "Recipe Name",
-    "description": "Brief 1-line description",
-    "difficulty": "Easy/Medium/Hard",
-    "cookTime": "estimated time",
-    "dietaryTags": ["applicable tags"]
+  const { ingredients, dietaryPreference } = req.body;
+  if (!Array.isArray(ingredients) || ingredients.length === 0) {
+    return res.status(400).json({ error: "Ingredients are required" });
   }
-]`;
 
-    const response = await groq.chat.completions.create({
-      model: GROQ_TEXT_MODEL,
-      messages: [{ role: "user", content: prompt }],
-      reasoning_effort: "low",
-      max_completion_tokens: 1024,
+  try {
+    const prompt = buildSuggestionsPrompt(ingredients, dietaryPreference);
+    const suggestions = await generateStructuredJson(prompt, {
+      expectArray: true,
+      maxTokens: 1024,
     });
-
-    const text = response.choices[0]?.message?.content || "";
-
-    const jsonMatch = text.match(/\[[\s\S]*\]/);
-    if (!jsonMatch) {
+    if (!Array.isArray(suggestions)) {
       return res.status(500).json({ error: "Failed to parse suggestions" });
     }
 
-    const suggestions = JSON.parse(jsonMatch[0]);
-    res.json({ suggestions });
+    return res.json({ suggestions });
   } catch (error) {
     console.error("Multiple recipe error:", error);
-    res
+    return res
       .status(error?.status || 500)
       .json({ error: extractErrorMessage(error, "Failed to generate suggestions") });
   }
 };
 
-// ── POST /api/recipes/save ───────────────────────────────────
+/**
+ * POST /api/recipes/save
+ * Persists a generated recipe document in MongoDB.
+ */
 const saveRecipe = async (req, res) => {
   try {
-    const recipe = new Recipe(req.body);
-    const saved = await recipe.save();
-    res.status(201).json(saved);
+    const saved = await new Recipe(req.body).save();
+    return res.status(201).json(saved);
   } catch (error) {
     console.error("Save recipe error:", error);
-    res.status(500).json({ error: "Failed to save recipe" });
+    return res.status(500).json({ error: "Failed to save recipe" });
   }
 };
 
-// ── GET /api/recipes/saved ───────────────────────────────────
+/**
+ * GET /api/recipes/saved
+ * Returns saved recipes filtered by optional diet, difficulty, and title search.
+ */
 const getSavedRecipes = async (req, res) => {
   try {
     const { diet, difficulty, search } = req.query;
     const filter = {};
 
-    if (diet)       filter.dietaryTags  = diet;
-    if (difficulty) filter.difficulty   = difficulty;
-    if (search)     filter.title        = { $regex: search, $options: "i" };
+    if (diet) filter.dietaryTags = diet;
+    if (difficulty) filter.difficulty = difficulty;
+    if (search) filter.title = { $regex: search, $options: "i" };
 
     const recipes = await Recipe.find(filter).sort({ createdAt: -1 });
-    res.json(recipes);
+    return res.json(recipes);
   } catch (error) {
     console.error("Get recipes error:", error);
-    res.status(500).json({ error: "Failed to fetch recipes" });
+    return res.status(500).json({ error: "Failed to fetch recipes" });
   }
 };
 
-// ── GET /api/recipes/saved/:id ───────────────────────────────
+/**
+ * GET /api/recipes/saved/:id
+ * Fetches a single saved recipe by MongoDB ObjectId.
+ */
 const getRecipeById = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(404).json({ error: "Recipe not found" });
+  }
+
   try {
     const recipe = await Recipe.findById(req.params.id);
     if (!recipe) {
       return res.status(404).json({ error: "Recipe not found" });
     }
-    res.json(recipe);
+    return res.json(recipe);
   } catch (error) {
     console.error("Get recipe error:", error);
-    res.status(500).json({ error: "Failed to fetch recipe" });
+    return res.status(500).json({ error: "Failed to fetch recipe" });
   }
 };
 
-// ── DELETE /api/recipes/saved/:id ────────────────────────────
+/**
+ * DELETE /api/recipes/saved/:id
+ * Deletes a saved recipe by MongoDB ObjectId.
+ */
 const deleteRecipe = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(404).json({ error: "Recipe not found" });
+  }
+
   try {
     const recipe = await Recipe.findByIdAndDelete(req.params.id);
     if (!recipe) {
       return res.status(404).json({ error: "Recipe not found" });
     }
-    res.json({ message: "Recipe deleted successfully" });
+    return res.json({ message: "Recipe deleted successfully" });
   } catch (error) {
     console.error("Delete recipe error:", error);
-    res.status(500).json({ error: "Failed to delete recipe" });
+    return res.status(500).json({ error: "Failed to delete recipe" });
   }
 };
 

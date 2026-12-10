@@ -58,14 +58,16 @@ MongoDB
 ### Main Responsibilities
 
 - `client/src/pages` contains route-level screens: Home, Recipe Result, Saved Recipes, and Recipe Detail.
-- `client/src/components` contains reusable UI components: `Navbar`, `ImageUploader`, `IngredientList`, `DietaryFilter`, `SuggestionsList`, `RecipeCard`, `RecipeDisplay`, and `Loader`.
+- `client/src/components` contains reusable UI components: `Navbar`, `ImageUploader`, `IngredientList`, `DietaryFilter`, `SuggestionsList`, `RecipeCard`, `RecipeDisplay`, `KitchenTimer`, and `Loader`.
+- `client/src/constants` and `client/src/utils` hold shared dietary/difficulty options, image normalization, and recipe scaling helpers.
 - `client/src/context/RecipeContext.jsx` centralizes recipe state, API calls, and toast notifications.
 - `server/routes/recipeRoutes.js` defines API endpoints.
 - `server/controllers/recipeController.js` handles image analysis, recipe generation, saving, fetching, and deleting recipes.
+- `server/utils/recipeAI.js` builds Groq prompts and parses structured AI responses.
 - `server/middleware/upload.js` configures Multer memory storage and image file filtering.
 - `server/models/Recipe.js` defines the saved recipe schema.
 - `server/config/db.js` connects the backend to MongoDB.
-- `server/config/gemini.js` configures the Groq SDK client.
+- `server/config/groq.js` configures the Groq SDK client.
 
 ## Project Structure
 
